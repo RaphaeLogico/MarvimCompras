@@ -23,4 +23,9 @@ builder.Services.AddSingleton<ITelegramBotClient>(sp =>
 builder.Services.AddScoped<BotDeCompras>();
 builder.Services.AddHostedService<AdaptadorTelegram>();
 
-builder.Build().Run();
+var host = builder.Build();
+
+await using (var scope = host.Services.CreateAsyncScope())
+    await scope.ServiceProvider.GetRequiredService<ComprasDbContext>().Database.MigrateAsync();
+
+await host.RunAsync();

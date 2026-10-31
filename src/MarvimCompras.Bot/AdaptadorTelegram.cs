@@ -1,6 +1,4 @@
 using MarvimCompras.Core;
-using MarvimCompras.Data;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Polling;
@@ -24,14 +22,8 @@ public class AdaptadorTelegram(
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        await using (var scope = scopes.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<ComprasDbContext>();
-            await db.Database.MigrateAsync(ct);
-        }
-
-        var eu = await telegram.GetMe(ct);
-        logger.LogInformation("Bot @{Usuario} ouvindo o chat {ChatId}", eu.Username, _chatAutorizado);
+        var perfil = await telegram.GetMe(ct);
+        logger.LogInformation("Bot @{Usuario} ouvindo o chat {ChatId}", perfil.Username, _chatAutorizado);
 
         await telegram.ReceiveAsync(this, new ReceiverOptions
         {
@@ -46,25 +38,22 @@ public class AdaptadorTelegram(
         if (entrada is null || entrada.ChatId != _chatAutorizado)
             return;
 
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var resposta = await scope.ServiceProvider.GetRequiredService<BotDeCompras>().TratarAsync(entrada, ct);
-            if (resposta is not null)
-                await Enviar(entrada.ChatId, resposta, mensagemTocada, ct);
-        }
-        finally
-        {
-            // Sem isso o botão fica "carregando" no Telegram.
-            if (callbackId is not null)
-                await bot.AnswerCallbackQuery(callbackId, cancellationToken: ct);
-        }
+        // Responder logo: sem isso o botão fica "carregando", e o Telegram só espera alguns segundos.
+        if (callbackId is not null)
+            await bot.AnswerCallbackQuery(callbackId, cancellationToken: ct);
+
+        await using var scope = scopes.CreateAsyncScope();
+        var resposta = await scope.ServiceProvider.GetRequiredService<BotDeCompras>().TratarAsync(entrada, ct);
+        if (resposta is not null)
+            await Enviar(entrada.ChatId, resposta, mensagemTocada, ct);
     }
 
-    public Task HandleErrorAsync(ITelegramBotClient bot, Exception exception, HandleErrorSource source, CancellationToken ct)
+    public async Task HandleErrorAsync(ITelegramBotClient bot, Exception exception, HandleErrorSource source, CancellationToken ct)
     {
         logger.LogError(exception, "Erro do Telegram ({Origem})", source);
-        return Task.CompletedTask;
+        // O receiver tenta de novo na hora; sem pausa, uma rede fora do ar ou um token errado inunda o log.
+        if (source == HandleErrorSource.PollingError)
+            await Task.Delay(TimeSpan.FromSeconds(5), ct);
     }
 
     private static (MensagemDeEntrada? Entrada, int? MensagemTocada, string? CallbackId) Converter(Update update)

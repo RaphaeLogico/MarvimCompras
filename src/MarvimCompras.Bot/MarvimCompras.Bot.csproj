@@ -15,5 +15,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MarvimCompras.Core\MarvimCompras.Core.csproj" />
+    <ProjectReference Include="..\MarvimCompras.Data\MarvimCompras.Data.csproj" />
   </ItemGroup>
 </Project>
