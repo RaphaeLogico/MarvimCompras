@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MarvimCompras.Bot/MarvimCompras.Bot.csproj" />
+    <Project Path="src/MarvimCompras.Core/MarvimCompras.Core.csproj" />
+    <Project Path="src/MarvimCompras.Data/MarvimCompras.Data.csproj" />
+  </Folder>
+</Solution>
