@@ -40,17 +40,19 @@ public class BotDeCompras(ComprasDbContext db)
         switch (DadoDeBotao.Ler(toque.Dado))
         {
             case { Acao: DadoDeBotao.Comprar, Ids: [var listaId, var itemId] }:
-                // Um Item já comprado ou removido só faz a mensagem ser redesenhada.
+                // Num botão antigo (Item já comprado ou removido) nada muda: a mensagem só é redesenhada.
                 await db.Itens
-                    .Where(i => i.Id == itemId && i.Estado == EstadoItem.Pendente)
+                    .Where(i => i.Id == itemId && i.ListaId == listaId && i.Estado == EstadoItem.Pendente)
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(i => i.Estado, EstadoItem.Comprado)
                         .SetProperty(i => i.CompradoEm, DateTimeOffset.UtcNow), ct);
-                return await MostrarAsync(listaId, ct);
+                return await RedesenharAsync(listaId, ct);
 
             case { Acao: DadoDeBotao.Remover, Ids: [var listaId, var itemId] }:
-                await db.Itens.Where(i => i.Id == itemId).ExecuteDeleteAsync(ct);
-                return await MostrarAsync(listaId, ct);
+                await db.Itens
+                    .Where(i => i.Id == itemId && i.ListaId == listaId && i.Estado == EstadoItem.Pendente)
+                    .ExecuteDeleteAsync(ct);
+                return await RedesenharAsync(listaId, ct);
 
             default:
                 return null;
@@ -58,7 +60,7 @@ public class BotDeCompras(ComprasDbContext db)
     }
 
     /// <summary>A Lista de Compras com um botão ✅ e um 🗑 por Item pendente, para editar a mensagem tocada.</summary>
-    private async Task<Resposta> MostrarAsync(int listaId, CancellationToken ct)
+    private async Task<Resposta> RedesenharAsync(int listaId, CancellationToken ct)
     {
         var lista = await ListasComPendentes().SingleOrDefaultAsync(l => l.Id == listaId, ct);
 
