@@ -8,9 +8,9 @@ public sealed partial record NomeDaLista
     /// <summary>Os comandos do próprio bot, que nunca viram listas.</summary>
     public static readonly IReadOnlySet<string> Reservados = new HashSet<string> { "start", "help", "listas", "apagar" };
 
-    public const string Regras =
+    public static readonly string Regras =
         "O nome da lista precisa começar com letra e ter só letras minúsculas sem acento, números e _, até 32 caracteres. " +
-        "Os nomes start, help, listas e apagar são do próprio bot.";
+        $"Os nomes {string.Join(", ", Reservados)} são do próprio bot.";
 
     public string Valor { get; }
 
