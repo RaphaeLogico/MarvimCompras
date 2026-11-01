@@ -63,9 +63,48 @@ public class BotDeCompras(ComprasDbContext db)
                     ? Mostrar(lista)
                     : ListaApagada;
 
+            case { Acao: DadoDeBotao.ConfirmarApagar, Ids: [var listaId] }:
+                return await ApagarAsync(listaId, ct);
+
+            case { Acao: DadoDeBotao.CancelarApagar }:
+                return new Resposta("Nada foi apagado.", EditarAnterior: true);
+
             default:
                 return null;
         }
+    }
+
+    /// <summary>`/apagar nome`: só pergunta; a Lista de Compras é apagada no toque em "Apagar".</summary>
+    private async Task<Resposta> PedirParaApagarAsync(string argumentos, CancellationToken ct)
+    {
+        if (argumentos.Length == 0)
+            return new Resposta("Diga qual lista apagar: /apagar papelaria");
+
+        var nome = argumentos.ToLowerInvariant();
+        var lista = await db.Listas
+            .Where(l => l.Nome == nome)
+            .Select(l => new { l.Id, l.Nome, Itens = l.Itens.Count })
+            .SingleOrDefaultAsync(ct);
+        if (lista is null)
+            return new Resposta($"A lista \"{argumentos}\" não existe. Veja /listas.");
+
+        return new Resposta(
+            $"Apagar a lista {lista.Nome} e os {lista.Itens} item(ns) dela, pendentes e comprados?",
+            [[
+                new Botao("🗑 Apagar", DadoDeBotao.Escrever(DadoDeBotao.ConfirmarApagar, lista.Id)),
+                new Botao("Cancelar", DadoDeBotao.Escrever(DadoDeBotao.CancelarApagar)),
+            ]]);
+    }
+
+    private async Task<Resposta> ApagarAsync(int listaId, CancellationToken ct)
+    {
+        var nome = await db.Listas.Where(l => l.Id == listaId).Select(l => l.Nome).SingleOrDefaultAsync(ct);
+        if (nome is null)
+            return ListaApagada;
+
+        // Os Itens vão junto pela chave estrangeira com remoção em cascata.
+        await db.Listas.Where(l => l.Id == listaId).ExecuteDeleteAsync(ct);
+        return new Resposta($"🗑 Lista {nome} apagada.", EditarAnterior: true);
     }
 
     /// <summary>`/listas`: todas as Listas de Compras com a contagem de pendentes e um botão para abrir cada uma.</summary>
@@ -127,7 +166,7 @@ public class BotDeCompras(ComprasDbContext db)
             case "listas":
                 return await ListarAsync(ct);
             case "apagar":
-                return new Resposta(NaoSeiAinda);
+                return await PedirParaApagarAsync(comando.Argumentos, ct);
         }
 
         if (NomeDaLista.Tentar(comando.Nome) is not { } nome)
