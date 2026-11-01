@@ -31,8 +31,60 @@ public class BotDeCompras(ComprasDbContext db)
         {
             MensagemNaoSuportada => new Resposta(NaoSuportada),
             MensagemDeTexto texto => await TratarTextoAsync(texto, ct),
+            ToqueEmBotao toque => await TratarToqueAsync(toque, ct),
             _ => null,
         };
+
+    private async Task<Resposta?> TratarToqueAsync(ToqueEmBotao toque, CancellationToken ct)
+    {
+        switch (DadoDeBotao.Ler(toque.Dado))
+        {
+            case { Acao: DadoDeBotao.Comprar, Ids: [var listaId, var itemId] }:
+                // Um Item já comprado ou removido só faz a mensagem ser redesenhada.
+                await db.Itens
+                    .Where(i => i.Id == itemId && i.Estado == EstadoItem.Pendente)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(i => i.Estado, EstadoItem.Comprado)
+                        .SetProperty(i => i.CompradoEm, DateTimeOffset.UtcNow), ct);
+                return await MostrarAsync(listaId, ct);
+
+            case { Acao: DadoDeBotao.Remover, Ids: [var listaId, var itemId] }:
+                await db.Itens.Where(i => i.Id == itemId).ExecuteDeleteAsync(ct);
+                return await MostrarAsync(listaId, ct);
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>A Lista de Compras com um botão ✅ e um 🗑 por Item pendente, para editar a mensagem tocada.</summary>
+    private async Task<Resposta> MostrarAsync(int listaId, CancellationToken ct)
+    {
+        var lista = await ListasComPendentes().SingleOrDefaultAsync(l => l.Id == listaId, ct);
+
+        return lista is null
+            ? new Resposta("Essa lista não existe mais.", EditarAnterior: true)
+            : Mostrar(lista) with { EditarAnterior = true };
+    }
+
+    private IQueryable<ListaDeCompras> ListasComPendentes() =>
+        db.Listas.AsNoTracking()
+            .Include(l => l.Itens.Where(i => i.Estado == EstadoItem.Pendente).OrderBy(i => i.Id));
+
+    private static Resposta Mostrar(ListaDeCompras lista)
+    {
+        if (lista.Itens.Count == 0)
+            return new Resposta($"🛒 {lista.Nome}\nNada pendente 🎉", Botoes: []);
+
+        var botoes = lista.Itens
+            .Select(i => (IReadOnlyList<Botao>)
+            [
+                new Botao($"✅ {i.Texto}", DadoDeBotao.Escrever(DadoDeBotao.Comprar, lista.Id, i.Id)),
+                new Botao("🗑", DadoDeBotao.Escrever(DadoDeBotao.Remover, lista.Id, i.Id)),
+            ])
+            .ToList();
+        return new Resposta($"🛒 {lista.Nome} · {lista.Itens.Count} pendente(s)\nToque num item quando comprar.", botoes);
+    }
 
     private async Task<Resposta> TratarTextoAsync(MensagemDeTexto mensagem, CancellationToken ct)
     {
@@ -51,10 +103,19 @@ public class BotDeCompras(ComprasDbContext db)
             return new Resposta($"\"{comando.Nome}\" não serve como nome de lista. {NomeDaLista.Regras}");
 
         var itens = TextoDeItens.Dividir(comando.Argumentos);
-        if (itens.Count == 0)
-            return new Resposta($"Para adicionar itens: /{nome} cola, caderno e lápis");
+        return itens.Count == 0
+            ? await MostrarAsync(nome, ct)
+            : await AdicionarAsync(nome, itens, ct);
+    }
 
-        return await AdicionarAsync(nome, itens, ct);
+    /// <summary>`/nome` sem texto: mostra a lista, sem criá-la se ainda não existe.</summary>
+    private async Task<Resposta> MostrarAsync(NomeDaLista nome, CancellationToken ct)
+    {
+        var lista = await ListasComPendentes().SingleOrDefaultAsync(l => l.Nome == nome.Valor, ct);
+
+        return lista is null
+            ? new Resposta($"🛒 {nome}\nA lista está vazia. Para adicionar: /{nome} cola, caderno e lápis")
+            : Mostrar(lista);
     }
 
     /// <summary>Cria a Lista de Compras se ainda não existir e adiciona os Itens que não estão pendentes nela.</summary>

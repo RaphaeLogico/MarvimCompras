@@ -1,6 +1,7 @@
 using MarvimCompras.Core;
 using Microsoft.Extensions.Options;
 using Telegram.Bot;
+using Telegram.Bot.Exceptions;
 using Telegram.Bot.Polling;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
@@ -80,7 +81,16 @@ public class AdaptadorTelegram(
                 linha.Select(b => InlineKeyboardButton.WithCallbackData(b.Texto, b.Dado))));
 
         if (resposta.EditarAnterior && mensagemTocada is { } id)
-            await telegram.EditMessageText(chatId, id, resposta.Texto, replyMarkup: teclado, cancellationToken: ct);
+        {
+            try
+            {
+                await telegram.EditMessageText(chatId, id, resposta.Texto, replyMarkup: teclado, cancellationToken: ct);
+            }
+            catch (ApiRequestException e) when (e.Message.Contains("message is not modified"))
+            {
+                // Toque num botão antigo que não mudou nada: a mensagem já mostra o estado atual.
+            }
+        }
         else
             await telegram.SendMessage(chatId, resposta.Texto, replyMarkup: teclado, cancellationToken: ct);
 
