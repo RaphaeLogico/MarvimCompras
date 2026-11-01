@@ -74,6 +74,27 @@ public class BotDeCompras(ComprasDbContext db)
         }
     }
 
+    /// <summary>O Telegram aceita até 100 comandos no menu.</summary>
+    private const int LimiteDoMenu = 100;
+
+    private static readonly IReadOnlyList<ComandoDoMenu> ComandosFixos =
+    [
+        new("listas", "Mostra todas as listas"),
+        new("apagar", "Apaga uma lista: /apagar nome"),
+        new("help", "Como usar o bot"),
+    ];
+
+    /// <summary>O menu de comandos: os fixos e depois cada Lista de Compras, em ordem alfabética.</summary>
+    public async Task<IReadOnlyList<ComandoDoMenu>> MenuAsync(CancellationToken ct = default)
+    {
+        var nomes = await db.Listas
+            .OrderBy(l => l.Nome)
+            .Select(l => l.Nome)
+            .Take(LimiteDoMenu - ComandosFixos.Count)
+            .ToListAsync(ct);
+        return [.. ComandosFixos, .. nomes.Select(nome => new ComandoDoMenu(nome, "Lista de Compras"))];
+    }
+
     /// <summary>`/apagar nome`: só pergunta; a Lista de Compras é apagada no toque em "Apagar".</summary>
     private async Task<Resposta> PedirParaApagarAsync(string argumentos, CancellationToken ct)
     {
@@ -105,7 +126,7 @@ public class BotDeCompras(ComprasDbContext db)
 
         // Os Itens vão junto pela chave estrangeira com remoção em cascata.
         await lista.ExecuteDeleteAsync(ct);
-        return new Resposta($"🗑 Lista {nome} apagada.", EditarAnterior: true);
+        return new Resposta($"🗑 Lista {nome} apagada.", EditarAnterior: true, Menu: await MenuAsync(ct));
     }
 
     /// <summary>`/listas`: todas as Listas de Compras com a contagem de pendentes e um botão para abrir cada uma.</summary>
@@ -224,6 +245,6 @@ public class BotDeCompras(ComprasDbContext db)
             linhas.Add($"✅ Adicionados: {string.Join(", ", adicionados)}");
         if (ignorados.Count > 0)
             linhas.Add($"↩️ Já estavam na lista: {string.Join(", ", ignorados)}");
-        return new Resposta(string.Join('\n', linhas));
+        return new Resposta(string.Join('\n', linhas), Menu: nova ? await MenuAsync(ct) : null);
     }
 }

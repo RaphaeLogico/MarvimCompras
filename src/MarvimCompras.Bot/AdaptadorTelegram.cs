@@ -26,6 +26,13 @@ public class AdaptadorTelegram(
         var perfil = await telegram.GetMe(ct);
         logger.LogInformation("Bot @{Usuario} ouvindo o chat {ChatId}", perfil.Username, _chatAutorizado);
 
+        // O menu pode ter ficado para trás (listas mudadas com o bot parado, ou antes deste recurso existir).
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var menu = await scope.ServiceProvider.GetRequiredService<BotDeCompras>().MenuAsync(ct);
+            await AtualizarMenu(menu, ct);
+        }
+
         await telegram.ReceiveAsync(this, new ReceiverOptions
         {
             AllowedUpdates = [UpdateType.Message, UpdateType.CallbackQuery],
@@ -95,6 +102,9 @@ public class AdaptadorTelegram(
             await telegram.SendMessage(chatId, resposta.Texto, replyMarkup: teclado, cancellationToken: ct);
 
         if (resposta.Menu is not null)
-            await telegram.SetMyCommands(resposta.Menu.Select(c => new BotCommand(c.Comando, c.Descricao)), cancellationToken: ct);
+            await AtualizarMenu(resposta.Menu, ct);
     }
+
+    private Task AtualizarMenu(IReadOnlyList<ComandoDoMenu> menu, CancellationToken ct) =>
+        telegram.SetMyCommands(menu.Select(c => new BotCommand(c.Comando, c.Descricao)), cancellationToken: ct);
 }
