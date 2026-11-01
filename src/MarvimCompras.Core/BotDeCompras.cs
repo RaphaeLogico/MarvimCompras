@@ -80,16 +80,16 @@ public class BotDeCompras(ComprasDbContext db)
         if (argumentos.Length == 0)
             return new Resposta("Diga qual lista apagar: /apagar papelaria");
 
-        var nome = argumentos.ToLowerInvariant();
-        var lista = await db.Listas
+        var nome = NomeDaLista.Tentar(argumentos)?.Valor;
+        var lista = nome is null ? null : await db.Listas
             .Where(l => l.Nome == nome)
-            .Select(l => new { l.Id, l.Nome, Itens = l.Itens.Count })
+            .Select(l => new { l.Id, l.Nome, QtdItens = l.Itens.Count })
             .SingleOrDefaultAsync(ct);
         if (lista is null)
             return new Resposta($"A lista \"{argumentos}\" não existe. Veja /listas.");
 
         return new Resposta(
-            $"Apagar a lista {lista.Nome} e os {lista.Itens} item(ns) dela, pendentes e comprados?",
+            $"Apagar a lista {lista.Nome} e os {lista.QtdItens} item(ns) dela, pendentes e comprados?",
             [[
                 new Botao("🗑 Apagar", DadoDeBotao.Escrever(DadoDeBotao.ConfirmarApagar, lista.Id)),
                 new Botao("Cancelar", DadoDeBotao.Escrever(DadoDeBotao.CancelarApagar)),
@@ -98,12 +98,13 @@ public class BotDeCompras(ComprasDbContext db)
 
     private async Task<Resposta> ApagarAsync(int listaId, CancellationToken ct)
     {
-        var nome = await db.Listas.Where(l => l.Id == listaId).Select(l => l.Nome).SingleOrDefaultAsync(ct);
+        var lista = db.Listas.Where(l => l.Id == listaId);
+        var nome = await lista.Select(l => l.Nome).SingleOrDefaultAsync(ct);
         if (nome is null)
             return ListaApagada;
 
         // Os Itens vão junto pela chave estrangeira com remoção em cascata.
-        await db.Listas.Where(l => l.Id == listaId).ExecuteDeleteAsync(ct);
+        await lista.ExecuteDeleteAsync(ct);
         return new Resposta($"🗑 Lista {nome} apagada.", EditarAnterior: true);
     }
 
