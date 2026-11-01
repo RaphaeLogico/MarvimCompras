@@ -27,10 +27,16 @@ public class AdaptadorTelegram(
         logger.LogInformation("Bot @{Usuario} ouvindo o chat {ChatId}", perfil.Username, _chatAutorizado);
 
         // O menu pode ter ficado para trás (listas mudadas com o bot parado, ou antes deste recurso existir).
-        await using (var scope = scopes.CreateAsyncScope())
+        // Um menu desatualizado não justifica derrubar o bot.
+        try
         {
+            await using var scope = scopes.CreateAsyncScope();
             var menu = await scope.ServiceProvider.GetRequiredService<BotDeCompras>().MenuAsync(ct);
             await AtualizarMenu(menu, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Não consegui sincronizar o menu de comandos na inicialização");
         }
 
         await telegram.ReceiveAsync(this, new ReceiverOptions
