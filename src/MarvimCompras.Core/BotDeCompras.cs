@@ -26,6 +26,9 @@ public class BotDeCompras(ComprasDbContext db)
 
     private const string NaoSeiAinda = "Ainda não sei fazer isso. Veja /help.";
 
+    /// <summary>Toque num botão de uma lista que foi apagada depois: substitui a mensagem tocada.</summary>
+    private static readonly Resposta ListaApagada = new("Essa lista não existe mais.", EditarAnterior: true);
+
     public async Task<Resposta?> TratarAsync(MensagemDeEntrada mensagem, CancellationToken ct = default) =>
         mensagem switch
         {
@@ -55,7 +58,10 @@ public class BotDeCompras(ComprasDbContext db)
                 return await RedesenharAsync(listaId, ct);
 
             case { Acao: DadoDeBotao.Abrir, Ids: [var listaId] }:
-                return await RedesenharAsync(listaId, ct);
+                // Abre como `/nome`, numa mensagem nova, para o `/listas` continuar à mão para abrir outra.
+                return await ListasComPendentes().SingleOrDefaultAsync(l => l.Id == listaId, ct) is { } lista
+                    ? Mostrar(lista)
+                    : ListaApagada;
 
             default:
                 return null;
@@ -86,7 +92,7 @@ public class BotDeCompras(ComprasDbContext db)
         var lista = await ListasComPendentes().SingleOrDefaultAsync(l => l.Id == listaId, ct);
 
         return lista is null
-            ? new Resposta("Essa lista não existe mais.", EditarAnterior: true)
+            ? ListaApagada
             : Mostrar(lista) with { EditarAnterior = true };
     }
 
