@@ -8,6 +8,7 @@ public sealed record DadoDeBotao(string Acao, IReadOnlyList<int> Ids)
 {
     public const string Comprar = "buy";
     public const string Remover = "del";
+    public const string Abrir = "open";
 
     public static string Escrever(string acao, params int[] ids) =>
         string.Join(':', [acao, .. ids.Select(id => id.ToString())]);

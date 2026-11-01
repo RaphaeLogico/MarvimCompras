@@ -54,9 +54,30 @@ public class BotDeCompras(ComprasDbContext db)
                     .ExecuteDeleteAsync(ct);
                 return await RedesenharAsync(listaId, ct);
 
+            case { Acao: DadoDeBotao.Abrir, Ids: [var listaId] }:
+                return await RedesenharAsync(listaId, ct);
+
             default:
                 return null;
         }
+    }
+
+    /// <summary>`/listas`: todas as Listas de Compras com a contagem de pendentes e um botão para abrir cada uma.</summary>
+    private async Task<Resposta> ListarAsync(CancellationToken ct)
+    {
+        var listas = await db.Listas
+            .OrderBy(l => l.Nome)
+            .Select(l => new { l.Id, l.Nome, Pendentes = l.Itens.Count(i => i.Estado == EstadoItem.Pendente) })
+            .ToListAsync(ct);
+
+        if (listas.Count == 0)
+            return new Resposta("Você ainda não tem listas. Para criar uma: /papelaria cola, caderno e lápis");
+
+        var botoes = listas
+            .Select(l => (IReadOnlyList<Botao>)
+                [new Botao($"🛒 {l.Nome} · {l.Pendentes}", DadoDeBotao.Escrever(DadoDeBotao.Abrir, l.Id))])
+            .ToList();
+        return new Resposta($"Suas listas ({listas.Count}), com os itens pendentes de cada uma:", botoes);
     }
 
     /// <summary>A Lista de Compras com um botão ✅ e um 🗑 por Item pendente, para editar a mensagem tocada.</summary>
@@ -97,7 +118,9 @@ public class BotDeCompras(ComprasDbContext db)
         {
             case "start" or "help":
                 return new Resposta(Ajuda);
-            case "listas" or "apagar":
+            case "listas":
+                return await ListarAsync(ct);
+            case "apagar":
                 return new Resposta(NaoSeiAinda);
         }
 
