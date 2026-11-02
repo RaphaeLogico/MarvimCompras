@@ -7,7 +7,7 @@ namespace MarvimCompras.Core;
 /// O núcleo do bot: recebe uma mensagem de entrada e devolve a resposta. Não conhece o Telegram,
 /// então qualquer canal (inclusive a futura transcrição de áudio) entra por aqui.
 /// </summary>
-public class BotDeCompras(ComprasDbContext db)
+public class BotDeCompras(ComprasDbContext db, TextosPendentes pendentes)
 {
     public const string Ajuda = """
         🛒 MarvimCompras
@@ -24,7 +24,7 @@ public class BotDeCompras(ComprasDbContext db)
 
     public const string NaoSuportada = "Por enquanto só entendo mensagens de texto. Veja /help.";
 
-    private const string NaoSeiAinda = "Ainda não sei fazer isso. Veja /help.";
+    private const string TextoPerdido = "Esse texto se perdeu (o bot pode ter reiniciado). Mande de novo.";
 
     /// <summary>Toque num botão de uma lista que foi apagada depois: substitui a mensagem tocada.</summary>
     private static readonly Resposta ListaApagada = new("Essa lista não existe mais.", EditarAnterior: true);
@@ -68,6 +68,17 @@ public class BotDeCompras(ComprasDbContext db)
 
             case { Acao: DadoDeBotao.CancelarApagar }:
                 return new Resposta("Nada foi apagado.", EditarAnterior: true);
+
+            case { Acao: DadoDeBotao.Escolher, Ids: [var listaId] }:
+                return await AdicionarPendentesAsync(toque.ChatId, listaId, ct);
+
+            case { Acao: DadoDeBotao.NovaLista }:
+                if (pendentes.Ver(toque.ChatId) is not { } pendente)
+                    return new Resposta(TextoPerdido, EditarAnterior: true);
+                pendentes.AguardarNome(toque.ChatId, pendente);
+                return new Resposta(
+                    $"Qual o nome da nova lista para {string.Join(", ", pendente.Itens)}? Ex.: mercado",
+                    Botoes: [], EditarAnterior: true);
 
             default:
                 return null;
@@ -176,10 +187,18 @@ public class BotDeCompras(ComprasDbContext db)
         return new Resposta($"🛒 {lista.Nome} · {lista.Itens.Count} pendente(s)\nToque num item quando comprar.", botoes);
     }
 
-    private async Task<Resposta> TratarTextoAsync(MensagemDeTexto mensagem, CancellationToken ct)
+    private async Task<Resposta?> TratarTextoAsync(MensagemDeTexto mensagem, CancellationToken ct)
     {
         if (Comando.Ler(mensagem.Texto) is not { } comando)
-            return new Resposta(NaoSeiAinda);
+        {
+            return pendentes.Ver(mensagem.ChatId) is { AguardandoNome: true } pendente
+                ? await CriarListaPendenteAsync(mensagem, pendente, ct)
+                : await PerguntarListaAsync(mensagem.ChatId, TextoDeItens.Dividir(mensagem.Texto), ct);
+        }
+
+        // Um comando no meio da espera pelo nome desiste da lista nova.
+        if (pendentes.Ver(mensagem.ChatId) is { AguardandoNome: true })
+            pendentes.Retirar(mensagem.ChatId);
 
         switch (comando.Nome)
         {
@@ -198,6 +217,51 @@ public class BotDeCompras(ComprasDbContext db)
         return itens.Count == 0
             ? await MostrarAsync(nome, ct)
             : await AdicionarAsync(nome, itens, ct);
+    }
+
+    /// <summary>
+    /// Itens sem Lista de Compras (texto sem comando, e depois a Mensagem de Voz): guarda e pergunta em qual
+    /// lista adicionar, com um botão por lista existente e um para criar uma nova.
+    /// </summary>
+    public async Task<Resposta?> PerguntarListaAsync(long chatId, IReadOnlyList<string> itens, CancellationToken ct)
+    {
+        if (itens.Count == 0)
+            return null;
+
+        pendentes.Guardar(chatId, itens);
+        var listas = await db.Listas.OrderBy(l => l.Nome).Select(l => new { l.Id, l.Nome }).ToListAsync(ct);
+        List<IReadOnlyList<Botao>> botoes =
+        [
+            .. listas.Select(l => (IReadOnlyList<Botao>)
+                [new Botao($"🛒 {l.Nome}", DadoDeBotao.Escrever(DadoDeBotao.Escolher, l.Id))]),
+            [new Botao("➕ Nova lista", DadoDeBotao.Escrever(DadoDeBotao.NovaLista))],
+        ];
+        return new Resposta($"Em qual lista adicionar {string.Join(", ", itens)}?", botoes);
+    }
+
+    private async Task<Resposta> AdicionarPendentesAsync(long chatId, int listaId, CancellationToken ct)
+    {
+        var nome = await db.Listas.Where(l => l.Id == listaId).Select(l => l.Nome).SingleOrDefaultAsync(ct);
+        if (nome is null)
+            return ListaApagada;
+        if (pendentes.Retirar(chatId) is not { } pendente)
+            return new Resposta(TextoPerdido, EditarAnterior: true);
+
+        // O nome veio do banco, então já segue as regras.
+        return await AdicionarAsync(NomeDaLista.Tentar(nome)!, pendente.Itens, ct) with
+        {
+            Botoes = [], EditarAnterior = true,
+        };
+    }
+
+    /// <summary>Depois de "Nova lista": o texto é o Nome da Lista; um nome inválido pede de novo.</summary>
+    private async Task<Resposta> CriarListaPendenteAsync(MensagemDeTexto mensagem, TextosPendentes.Pendente pendente, CancellationToken ct)
+    {
+        if (NomeDaLista.Tentar(mensagem.Texto) is not { } nome)
+            return new Resposta($"\"{mensagem.Texto.Trim()}\" não serve como nome de lista. {NomeDaLista.Regras} Tente outro nome.");
+
+        pendentes.Retirar(mensagem.ChatId);
+        return await AdicionarAsync(nome, pendente.Itens, ct);
     }
 
     /// <summary>`/nome` sem texto: mostra a lista, sem criá-la se ainda não existe.</summary>

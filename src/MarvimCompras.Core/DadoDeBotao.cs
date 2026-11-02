@@ -11,6 +11,8 @@ public sealed record DadoDeBotao(string Acao, IReadOnlyList<int> Ids)
     public const string Abrir = "open";
     public const string ConfirmarApagar = "rmok";
     public const string CancelarApagar = "rmno";
+    public const string Escolher = "pick";
+    public const string NovaLista = "new";
 
     public static string Escrever(string acao, params int[] ids) =>
         string.Join(':', [acao, .. ids.Select(id => id.ToString())]);
