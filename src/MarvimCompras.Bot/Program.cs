@@ -20,7 +20,7 @@ builder.Services.AddDbContext<ComprasDbContext>(o => o.UseNpgsql(connectionStrin
 
 builder.Services.AddSingleton<ITelegramBotClient>(sp =>
     new TelegramBotClient(sp.GetRequiredService<IOptions<TelegramOptions>>().Value.Token));
-builder.Services.AddSingleton<TextosPendentes>();
+builder.Services.AddSingleton<ItensPendentes>();
 builder.Services.AddScoped<BotDeCompras>();
 builder.Services.AddHostedService<AdaptadorTelegram>();
 
