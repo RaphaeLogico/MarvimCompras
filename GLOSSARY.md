@@ -15,3 +15,7 @@ _Avoid_: comando, tag, categoria
 **Item**:
 Uma coisa a comprar dentro de uma Lista de Compras, pendente ou já comprada. A quantidade, quando houver, faz parte do texto do Item.
 _Avoid_: produto, linha, entrada
+
+**Mensagem de Voz**:
+Um áudio gravado no microfone do Telegram e enviado ao bot para adicionar Itens. Não é um arquivo de áudio enviado como documento nem uma vídeo-mensagem.
+_Avoid_: áudio (sozinho), gravação, voice
