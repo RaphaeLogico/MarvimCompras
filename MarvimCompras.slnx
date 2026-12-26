@@ -4,4 +4,7 @@
     <Project Path="src/MarvimCompras.Core/MarvimCompras.Core.csproj" />
     <Project Path="src/MarvimCompras.Data/MarvimCompras.Data.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MarvimCompras.Tests/MarvimCompras.Tests.csproj" />
+  </Folder>
 </Solution>
