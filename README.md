@@ -1,10 +1,10 @@
 # MarvimCompras
 
-[![Tests](https://github.com/RaphaeLogico/MarvimCompras/actions/workflows/tests.yml/badge.svg)](https://github.com/RaphaeLogico/MarvimCompras/actions/workflows/tests.yml)
+[![Tests](https://github.com/raphael-oliveira-io/MarvimCompras/actions/workflows/tests.yml/badge.svg)](https://github.com/raphael-oliveira-io/MarvimCompras/actions/workflows/tests.yml)
 
 A Telegram bot for shopping lists, one per shop or subject, stored in PostgreSQL. A list needs no setup: its name is the command, so `/papelaria cola, caderno e lápis` creates the list "papelaria" (stationery shop) and adds three items to it.
 
-Built with C#, .NET 10 and Entity Framework Core. The bot speaks Portuguese, and so do the code comments and domain terms. It grew out of [Marvim](https://github.com/RaphaeLogico/Marvim), my personal assistant for Telegram.
+Built with C#, .NET 10 and Entity Framework Core. The bot speaks Portuguese, and so do the code comments and domain terms. It grew out of [Marvim](https://github.com/raphael-oliveira-io/Marvim), my personal assistant for Telegram.
 
 ## What it does
 
